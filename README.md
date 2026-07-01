@@ -1,20 +1,39 @@
-# ESP32 OpenAI Chat
+# ESP32-S3 ePaper OpenAI Chat
 
-ESP-IDF example for ESP32-S3. The project connects the board to Wi-Fi, then uses `espressif/openai` v1.1.0 to send one ChatCompletion request.
+这是一个基于 ESP-IDF v6.0.1 的 ESP32-S3 工程。当前工程重点已经从最初的 OpenAI 联网示例，扩展为：
 
-## Current State
+- Wi-Fi 配网与联网
+- ESP Board Manager 板级资源管理
+- Waveshare ESP32-S3-ePaper-3.97 板级配置
+- e-Paper 官方驱动接入
+- e-Paper 图片循环显示测试
 
-- Target: `esp32s3`
-- ESP-IDF: tested with v6.0.1
-- Current app entry: Wi-Fi provisioning followed by an ESP Board Manager bring-up test
-- Default provisioning mode: Web HTTP SoftAP
-- Optional provisioning modes: official `network_provisioning` SoftAP and BLE
-- Flash config: 16 MB flash, large single factory app partition
-- OpenAI component: `espressif/openai` v1.1.0
+当前默认流程是：初始化 Board Manager，连接网络，然后在 e-Paper 上循环显示 `ImageData.c` 中的官方测试图像。
 
-## Component Dependencies
+## 当前状态
 
-`main/idf_component.yml` pulls these registry components:
+- 目标芯片：`esp32s3`
+- ESP-IDF：v6.0.1
+- 开发板：Waveshare ESP32-S3-ePaper-3.97
+- Flash：16 MB
+- PSRAM：Octal PSRAM，适配 N16R8 模组
+- 默认联网方式：自定义 Web HTTP SoftAP 配网
+- 可选联网方式：官方 `network_provisioning` SoftAP / BLE
+- 当前显示测试：`epaper_test_cycle_images(1, 3000)`
+- Board Manager 组件：`espressif/esp_board_manager` v0.6.0
+- e-Paper 驱动来源：官方 e-Paper 组件代码，已改为通过 Board Manager 获取 SPI/GPIO 资源
+
+当前 `main/main.c` 大致流程：
+
+```c
+ESP_ERROR_CHECK(esp_board_manager_init());
+ESP_ERROR_CHECK(app_network_start_and_wait());
+ESP_ERROR_CHECK(epaper_test_cycle_images(1, 3000));
+```
+
+## 组件依赖
+
+`main/idf_component.yml` 管理外部组件下载：
 
 ```yaml
 dependencies:
@@ -25,300 +44,404 @@ dependencies:
   espressif/esp_board_manager: ^0.6.0
 ```
 
-ESP-IDF v6 no longer provides the old `json` component name expected by `espressif/openai` v1.1.0. This project keeps a small local compatibility component:
+ESP-IDF v6 不再提供旧的 `json` 组件名，但 `espressif/openai` v1.1.0 仍依赖它。本工程保留了一个本地兼容组件：
 
-- `components/json/CMakeLists.txt`: forwards to `cjson`
-- `components/json/idf_component.yml`: depends on `espressif/cjson`
-
-Do not add a local `cJSON.h` wrapper in `components/json/include`; that can shadow the real `cjson/cJSON.h` include path and break compilation.
-
-## File Layout
-
-- `main/main.c`: application entry point
-- `main/openai_chat.c`: OpenAI ChatCompletion request flow
-- `main/network/app_network.c`: NVS, Wi-Fi station, provisioning mode selection, reconnect handling
-- `main/network/web_prov.c`: custom SoftAP web form, Wi-Fi scan list, result page
-- `main/network/esp_network_prov.c`: wrapper for official `espressif/network_provisioning` SoftAP/BLE modes
-- `main/mdns/mdns_test.c`: mDNS test service published after Wi-Fi is ready
-- `main/display/epaper_test.c`: ESP Board Manager initialization and device-handle probing
-- `components/json`: compatibility component for `espressif/openai`
-- `sdkconfig.defaults`: project defaults for flash size, partition table, OpenAI feature flags, and provisioning defaults
-
-## ESP Board Manager Test
-
-The current `app_main()` runs Wi-Fi first, then starts the Board Manager test:
-
-```c
-ESP_ERROR_CHECK(app_network_start_and_wait());
-ESP_ERROR_CHECK(epaper_test_run());
+```text
+components/json/
 ```
 
-`epaper_test_run()` now calls `esp_board_manager_init()` and probes common device names:
+它的作用是把旧组件名 `json` 转接到 `espressif/cjson`。
 
-- `display_epaper`
-- `display_lcd`
-- `lcd_touch`
-- `lcd_brightness`
-- `fs_sdcard`
+## 当前文件结构
 
-`esp_board_manager` requires generated board configuration before a real device handle can exist. After the component is downloaded, set the extra action path and generate board-manager config:
+```text
+esp32_openai_chat/
+  CMakeLists.txt
+  README.md
+  sdkconfig.defaults
+
+  main/
+    CMakeLists.txt
+    idf_component.yml
+    Kconfig.projbuild
+    main.c
+
+  components/
+    app_network/
+      CMakeLists.txt
+      include/app_network.h
+      include/web_prov.h
+      include/esp_network_prov.h
+      app_network.c
+      web_prov.c
+      esp_network_prov.c
+
+    app_display/
+      CMakeLists.txt
+      include/epaper_display.h
+      include/epaper_test.h
+      epaper_display.c
+      epaper_test.c
+
+    epaper_lib/
+      Fonts/
+      GUI_Paint.*
+      ...
+
+    epaper_port/
+      CMakeLists.txt
+      epaper_port.*
+      epaper_bsp.*
+      ImageData.*
+
+    waveshare_esp32s3_epaper_3_97/
+      boards/waveshare_esp32s3_epaper_3_97/
+        board_info.yaml
+        board_peripherals.yaml
+        board_devices.yaml
+        sdkconfig.defaults.board
+
+    json/
+```
+
+`main` 现在只负责应用流程，网络和显示已经拆成组件：
+
+- `components/app_network`：联网、Web 配网、官方 SoftAP/BLE 配网
+- `components/app_display`：e-Paper 显示测试封装
+- `components/epaper_port`：官方 e-Paper 驱动适配层
+- `components/epaper_lib`：官方绘图、字体、图像辅助代码
+- `components/waveshare_esp32s3_epaper_3_97`：Board Manager 板级配置
+
+## CMake 组织方式
+
+`main/CMakeLists.txt` 保持很薄：
+
+```cmake
+idf_component_register(
+     SRCS "main.c"
+     INCLUDE_DIRS "."
+     PRIV_REQUIRES
+          esp_board_manager
+          app_network
+          app_display
+)
+```
+
+`app_network` 自己声明网络相关依赖：
+
+```cmake
+idf_component_register(
+    SRCS ${srcs}
+    INCLUDE_DIRS "include"
+    PRIV_REQUIRES
+        network_provisioning
+        qrcode
+        esp_wifi
+        esp_event
+        esp_netif
+        esp_http_server
+        nvs_flash
+        protocomm
+)
+```
+
+`app_display` 自己声明显示相关依赖：
+
+```cmake
+idf_component_register(
+    SRCS ${srcs}
+    INCLUDE_DIRS "include"
+    PRIV_REQUIRES
+        esp_board_manager
+        epaper_port
+        epaper_lib
+        heap
+)
+```
+
+注意：`esp_board_manager_init()` 可以放在 `main` 里统一调用，但如果某个组件内部 include 或调用了 `esp_board_manager` API，该组件自己的 `CMakeLists.txt` 仍然需要声明 `esp_board_manager` 依赖。
+
+## Board Manager 配置
+
+当前板级配置目录：
+
+```text
+components/waveshare_esp32s3_epaper_3_97/boards/waveshare_esp32s3_epaper_3_97/
+```
+
+e-Paper 相关外设在 `board_peripherals.yaml` 中定义：
+
+```yaml
+spi_epaper:
+  spi_port: SPI3_HOST
+  mosi_io_num: 12
+  sclk_io_num: 11
+  max_transfer_sz: 4092
+
+gpio_epaper_busy: GPIO3
+gpio_epaper_rst:  GPIO46
+gpio_epaper_dc:   GPIO9
+gpio_epaper_cs:   GPIO10
+```
+
+串口中如果看到：
+
+```text
+PERIPH_SPI: SPI-2 peripheral initialized successfully
+```
+
+这是正常的。`SPI3_HOST` 在 ESP-IDF 枚举里通常对应数值 `2`，日志里打印的是内部编号，不代表配置变成了 `SPI2_HOST`。
+
+生成 Board Manager 配置：
 
 ```powershell
-$env:IDF_EXTRA_ACTIONS_PATH="managed_components/espressif__esp_board_manager"
-idf.py gen-bmgr-config -l
-idf.py gen-bmgr-config -b <board_name_or_index>
+idf.py bmgr -b waveshare_esp32s3_epaper_3_97
 ```
 
-The command generates board files under:
+生成结果主要位于：
 
 ```text
 components/gen_bmgr_codes/
 ```
 
-For the Waveshare ESP32-S3 ePaper 3.97 board, first check whether it appears in `idf.py gen-bmgr-config -l`. If it is not listed, a custom Board Manager board definition must be added before e-Paper refresh can be driven through this component.
+## e-Paper 显示
 
-This update intentionally removes the previous local `boards` component path because it conflicted with ESP-IDF's early component-requirements scan when `CONFIG_BOARD_TARGET_PATH` was not ready.
-
-At this stage the test verifies that Board Manager can initialize and expose configured device handles. The actual Waveshare e-Paper clear/test-pattern flow should be added after the board config exists and the correct e-Paper device name/config format is confirmed.
-
-## Configure
-
-```powershell
-idf.py set-target esp32s3
-idf.py menuconfig
-```
-
-Set:
-
-- `ESP32 OpenAI Chat Example` > `OpenAI API key`
-- `ESP32 OpenAI Chat Example` > model, prompts, token limit if needed
-- `App Provisioning` > `Provisioning mode`
-- `App Provisioning` > service prefix, SoftAP password if needed, PoP
-
-Default provisioning values:
+`components/epaper_port` 已经改为通过 Board Manager 获取硬件资源：
 
 ```text
-CONFIG_APP_NETWORK_MODE_WEB_HTTP=y
-CONFIG_APP_PROV_SERVICE_PREFIX="PROV_"
-CONFIG_APP_PROV_SERVICE_KEY=""
-CONFIG_APP_PROV_POP="abcd1234"
-CONFIG_APP_PROV_RESET_ON_BOOT=n
-CONFIG_APP_PROV_CONNECTION_ATTEMPTS=5
+spi_epaper
+gpio_epaper_busy
+gpio_epaper_rst
+gpio_epaper_dc
+gpio_epaper_cs
 ```
 
-## Provisioning Modes
+也就是说，`epaper_port` 不再自己调用：
+
+```c
+spi_bus_initialize()
+gpio_config()
+```
+
+而是通过：
+
+```c
+epaper_port_attach_bmgr();
+```
+
+绑定 Board Manager 已经初始化好的 SPI/GPIO。
+
+应用层推荐只调用 `app_display` 暴露的测试接口：
+
+```c
+epaper_test_cycle_images(1, 3000);
+epaper_test_show_text("HELLO", "ESP32-S3", "READY");
+```
+
+### 官方显示接口区别
+
+- `EPD_Display()`：普通全屏刷新，稳定但闪烁明显
+- `EPD_Display_Base()`：全屏刷新，并作为后续局刷/快刷的基准图
+- `EPD_Display_Fast()`：快速全屏刷新，速度更快但残影可能更明显
+- `EPD_Display_Fast_Base()`：快速全屏刷新，并设置基准图
+- `EPD_Display_OneShot()`：一次性写完整帧，适合验证 SPI 传输
+- `EPD_Display_Partial()`：局部刷新，适合时间、电量、状态图标
+- `EPD_Display_4Gray()`：4 灰阶刷新，数据格式和普通 1bit 黑白图不同
+
+e-Paper 全刷时页面闪几下是正常现象，这是墨水屏刷新波形导致的。后续如果要减少闪烁，可以尝试快速刷新或局部刷新。
+
+## 中文显示状态
+
+当前显示链路主要支持：
+
+- 英文 ASCII
+- 数字和常见符号
+- `ImageData.c` 中的位图
+
+中文还没有完整打通。后续要显示中文有三种路线：
+
+- 固定中文内容转成图片或点阵数组
+- 只嵌入项目需要的中文字库子集
+- 接完整中文字库，但会明显增加 Flash 占用
+
+## 配网模式
 
 ### Web HTTP SoftAP
 
-Default mode. The device starts a SoftAP named `PROV_xxxxxx`, where the suffix comes from the device MAC address.
+默认方式。设备启动 SoftAP，名称类似：
 
-Connect a phone or computer to the SoftAP, then open:
+```text
+PROV_F0B424
+```
+
+连接该热点后打开：
 
 ```text
 http://192.168.4.1/
 ```
 
-The page scans nearby Wi-Fi networks and shows them under the Wi-Fi name field. Selecting one fills the Wi-Fi name input. Password is entered below the Wi-Fi name. Signal strength is shown as Wi-Fi bars, secured networks show a lock icon, and open networks show no lock.
+网页会显示附近 Wi-Fi，点击后自动填入 Wi-Fi 名称。密码输入框位于 Wi-Fi 名称下方。信号强度用 Wi-Fi 格数显示，加密网络显示锁图标，开放网络不显示锁。
 
-After submit, the page shows success or failure. On failure, it redirects back to the setup page after 3 seconds.
+提交后页面会显示连接成功或失败。失败时会在 3 秒后跳回配置页。
 
-### Official SoftAP Provisioning
+### 官方 SoftAP Provisioning
 
-Uses `espressif/network_provisioning` over SoftAP.
+使用 `espressif/network_provisioning` 的 SoftAP 配网模式。
 
-Use:
+可使用：
 
-- ESP Provisioning / ESP SoftAP Provisioning app
-- or the component's `esp_prov.py` tool
+- ESP Provisioning App
+- ESP SoftAP Provisioning App
+- `esp_prov.py`
 
-The firmware prints a QR payload and serial QR code. The PoP is:
+默认 PoP：
 
 ```text
 abcd1234
 ```
 
-### Official BLE Provisioning
+### 官方 BLE Provisioning
 
-Uses `espressif/network_provisioning` over BLE.
+使用 `espressif/network_provisioning` 的 BLE 配网模式。
 
-Use:
+需要启用 Bluedroid BLE 和 BLE 4.2 相关选项。`network_provisioning` 依赖 `protocomm` 的 legacy BLE advertising API，例如：
 
-- ESP Provisioning / ESP BLE Provisioning app
-- or the component's `esp_prov.py` tool
-
-Important BLE settings:
-
-```text
-CONFIG_APP_NETWORK_MODE_PROV_BLE=y
-CONFIG_BT_ENABLED=y
-CONFIG_BT_BLUEDROID_ENABLED=y
-CONFIG_BT_BLE_ENABLED=y
-CONFIG_BT_GATTS_ENABLE=y
-CONFIG_BT_BLE_42_FEATURES_SUPPORTED=y
+```c
+esp_ble_gap_config_adv_data()
+esp_ble_gap_start_advertising()
 ```
 
-`network_provisioning` uses `protocomm` legacy BLE advertising APIs such as `esp_ble_gap_config_adv_data()` and `esp_ble_gap_start_advertising()`. BLE 5.0 support alone does not replace this legacy advertising path, so BLE 4.2 features must stay enabled.
+只开启 BLE 5.0 不能替代这些 API。
 
-## Build And Flash
+## 构建
+
+设置目标芯片：
+
+```powershell
+idf.py set-target esp32s3
+```
+
+生成 Board Manager 配置：
+
+```powershell
+idf.py bmgr -b waveshare_esp32s3_epaper_3_97
+```
+
+构建、烧录、监视：
 
 ```powershell
 idf.py build
 idf.py -p COMx flash monitor
 ```
 
-Replace `COMx` with the board serial port.
-
-If switching between Web/SoftAP/BLE modes or after major config changes:
+如果切换了配网模式、蓝牙配置、Board Manager 配置，建议重新配置：
 
 ```powershell
 idf.py reconfigure
 ```
 
-When using `esp_board_manager`, generate the board config before building:
-
-```powershell
-$env:IDF_EXTRA_ACTIONS_PATH="managed_components/espressif__esp_board_manager"
-idf.py gen-bmgr-config -l
-idf.py gen-bmgr-config -b <board_name_or_index>
-idf.py build
-```
-
-If stale build state causes confusing link/config errors:
+如果构建状态混乱：
 
 ```powershell
 idf.py fullclean
 idf.py build
 ```
 
-## mDNS Test
+## Git 忽略策略
 
-After Wi-Fi is ready, the app starts mDNS with this hostname:
+建议忽略：
 
-```text
-esp32.local
+```gitignore
+build/
+managed_components/
+dependencies.lock
+sdkconfig
+sdkconfig.old
+sdkconfig.*.old
 ```
 
-It also publishes a test TCP service:
+说明：
 
-```text
-_esp32-openai._tcp.local
-port: 3333
-instance: ESP32 OpenAI Chat mDNS Test
-```
+- `build/` 是构建输出，不提交
+- `managed_components/` 是组件管理器下载结果，不提交
+- `dependencies.lock` 可忽略，让别人重新解析组件版本
+- `sdkconfig` 是本地 menuconfig 生成配置，快速开发阶段可以不提交
+- `sdkconfig.defaults` 建议提交，用来提供项目默认配置
+- `sdkconfig.defaults.board` 建议提交，用来提供板级默认配置
 
-The service is only for discovery testing; the firmware does not currently open a TCP server on port 3333.
+如果希望团队内换行符统一，可以增加 `.gitattributes`，让 C/CMake/YAML/Markdown 保持 LF。
 
-Test from a computer on the same LAN:
+## 最近更新
 
-```powershell
-ping esp32.local
-```
+### 2026-07-01
 
-On macOS or Windows with Bonjour installed:
+- 将网络代码从 `main/network` 拆到 `components/app_network`
+- 将显示代码从 `main/display` 拆到 `components/app_display`
+- 简化 `main/CMakeLists.txt`，让 `main` 只依赖 `app_network`、`app_display` 和 `esp_board_manager`
+- 增加 Waveshare ESP32-S3-ePaper-3.97 的 Board Manager 板级配置
+- 配置 e-Paper SPI/GPIO 资源：
+  - `SPI3_HOST`
+  - MOSI GPIO12
+  - SCLK GPIO11
+  - CS GPIO10
+  - DC GPIO9
+  - RST GPIO46
+  - BUSY GPIO3
+- 将官方 e-Paper port 改为通过 Board Manager 获取 SPI/GPIO
+- 增加 `epaper_test_cycle_images()`，循环测试 `ImageData.c` 中的官方图片
+- 修复 e-Paper 大帧 SPI 发送超过单次传输上限的问题
+- 梳理 `EPD_Display*` 官方接口区别
+- 给 `app_display` 相关函数补充中文注释
+- 说明 `SPI3_HOST` 日志显示为 `SPI-2` 的原因
+- 整理 Git 上传流程和 `dependencies.lock`、`sdkconfig.defaults` 的提交策略
 
-```powershell
-dns-sd -B _esp32-openai._tcp local
-dns-sd -L "ESP32 OpenAI Chat mDNS Test" _esp32-openai._tcp local
-```
+### 2026-06-30
 
-Expected serial log:
+- 创建 ESP32 OpenAI Chat 工程
+- 添加 `espressif/openai` v1.1.0
+- 添加本地 `components/json` 兼容 ESP-IDF v6 的旧 `json` 组件名
+- 添加 `espressif/network_provisioning` v1.2.4
+- 添加 `espressif/qrcode` v0.2.0
+- 添加 `espressif/mdns` v1.11.2
+- 实现三种配网方式：
+  - 自定义 Web HTTP SoftAP
+  - 官方 SoftAP Provisioning
+  - 官方 BLE Provisioning
+- Web 配网页面增加 Wi-Fi 扫描列表、信号格、锁图标、连接结果反馈
+- 连接失败后清除旧 Wi-Fi 凭据并重新进入配网，避免无限重启
+- 设置 16 MB Flash 和大 app 分区，解决固件体积溢出问题
 
-```text
-I mdns_test: mDNS hostname: esp32.local
-I mdns_test: mDNS service: _esp32-openai._tcp.local port 3333
-```
-
-## 2026-06-30 Development Notes
-
-Today's project work:
-
-- Pulled the OpenAI example into an ESP-IDF project structure.
-- Added `espressif/openai` v1.1.0 and local `components/json` compatibility for ESP-IDF v6.
-- Added `espressif/network_provisioning` v1.2.4 and `espressif/qrcode` v0.2.0.
-- Added `espressif/mdns` v1.11.2 and a small mDNS test service published as `esp32.local`.
-- Implemented three provisioning paths:
-  - custom Web HTTP SoftAP
-  - official SoftAP provisioning
-  - official BLE provisioning
-- Refactored networking code into `main/network/`.
-- Added Chinese comments to networking source files.
-- Added Wi-Fi disconnect reason logging.
-- Changed saved Wi-Fi credential failure handling: clear stale credentials and re-enter provisioning instead of rebooting through `ESP_ERROR_CHECK`.
-- Added Web HTTP provisioning UI with nearby Wi-Fi list, password field, signal bars, lock icon for secured APs, and success/failure result page.
-- Set flash defaults to 16 MB and large single app partition to avoid image overflow.
-- Restored the full project after a temporary minimal official provisioning test.
-
-## Troubleshooting
+## 常见问题
 
 ### `Failed to resolve component 'json' required by component 'espressif__openai'`
 
-`espressif/openai` v1.1.0 still depends on the old component name `json`. ESP-IDF v6 uses the registry component `espressif/cjson`.
-
-This project solves it with `components/json`, which forwards to `espressif/cjson`.
+`espressif/openai` v1.1.0 仍依赖旧组件名 `json`。ESP-IDF v6 使用的是 `espressif/cjson`。本工程通过 `components/json` 做兼容。
 
 ### `cjson/cJSON.h: No such file or directory`
 
-Do not create a fake local `cJSON.h` that includes `cjson/cJSON.h` from the same local `json` component. That can shadow the real include path. The compatibility component should only express the dependency.
+不要在 `components/json/include` 里手写假的 `cJSON.h`。它可能遮蔽真实的 `cjson/cJSON.h` include 路径。
 
 ### App partition is too small
 
-Use a larger partition table and correct flash size. This project defaults to:
+固件超过默认 1 MB app 分区。使用 16 MB Flash 和大 app 分区：
 
 ```text
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
 CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
-CONFIG_PARTITION_TABLE_FILENAME="partitions_singleapp_large.csv"
 ```
 
-### `Detected size(16384k) larger than the size in the binary image header(2048k)`
+### `undefined reference to esp_ble_gap_config_adv_data`
 
-The board has 16 MB flash, but the binary was configured for 2 MB. Set flash size to 16 MB in `menuconfig` or keep the `sdkconfig.defaults` values above.
+BLE 配网使用 legacy BLE advertising API，需要启用 Bluedroid BLE 和 BLE 4.2 功能。
 
-### `undefined reference to esp_ble_gap_config_adv_data` or `esp_ble_gap_start_advertising`
+### `PSRAM chip is not connected, or wrong PSRAM line mode`
 
-`protocomm` BLE support was compiled, but the Bluedroid legacy BLE advertising implementation was not linked in.
+Waveshare ESP32-S3-ePaper-3.97 使用 N16R8 模组时，PSRAM 应配置为 Octal，而不是 Quad。
 
-Enable Bluedroid BLE and BLE 4.2 features:
+### `failed to load RF calibration data (0x1102)`
 
-```text
-CONFIG_BT_ENABLED=y
-CONFIG_BT_BLUEDROID_ENABLED=y
-CONFIG_BT_BLE_ENABLED=y
-CONFIG_BT_GATTS_ENABLE=y
-CONFIG_BT_BLE_42_FEATURES_SUPPORTED=y
-```
+通常不是错误。常见于首次启动、擦除 Flash、NVS 清空或分区变化后，系统会重新做 RF 校准并保存。
 
-BLE 5.0 support can exist, but it does not replace the legacy advertising API used by `network_provisioning`.
+### Ninja `.ninja_lock` 或 `.ninja_log` permission denied
 
-### Ninja `.ninja_lock` or `.ninja_log` permission denied
-
-This is a build directory lock/permission issue, not a C source issue.
-
-Common causes:
-
-- another `idf.py build` or `ninja` is still running
-- VS Code ESP-IDF task is building in the background
-- previous build was interrupted
-- antivirus or indexer temporarily locked the build directory
-- build directory was created from a different privilege level
-
-Close other build tasks, then remove the lock/log or run `idf.py fullclean`.
-
-### `failed to load RF calibration data (0x1102), falling back to full calibration`
-
-Usually harmless. It means old RF calibration data was missing or invalid, so Wi-Fi/BLE performs full calibration and saves new data. This often happens after erase-flash, NVS cleanup, partition changes, or first boot.
-
-### ESP Provisioning app reports offline or cannot get device version
-
-This usually happens before Wi-Fi credentials are sent. Check:
-
-- Use ESP Provisioning / ESP SoftAP Provisioning / ESP BLE Provisioning, not RainMaker unless the firmware is a RainMaker node.
-- For SoftAP provisioning, make sure the phone stays connected to `PROV_xxxxxx`.
-- On iOS, allow Local Network permission for the app.
-- Disable VPN/proxy/cellular fallback during testing if the app cannot access the device.
-
-For official SoftAP provisioning, the device endpoint is expected under:
-
-```text
-http://192.168.4.1/proto-ver
-```
+通常是另一个构建进程、编辑器任务、杀毒软件或中断的 build 占用了构建目录。关闭其他构建任务后重试，必要时执行 `idf.py fullclean`。
