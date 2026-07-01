@@ -1,0 +1,5 @@
+board: waveshare_esp32s3_epaper_3_97
+chip: esp32s3
+version: 1.0.0
+description: "Waveshare ESP32-S3-ePaper-3.97, ESP32-S3-WROOM-1-N16R8, 800x480 4-gray e-Paper"
+manufacturer: "Waveshare"

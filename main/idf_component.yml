@@ -1,0 +1,7 @@
+dependencies:
+  espressif/esp_board_manager: ^0.6.0 #读板文件
+  espressif/network_provisioning: ^1.2.4 #网络连接
+  espressif/qrcode: ^0.2.0 #构建串口二维码
+  #espressif/openai: ^1.1.0
+  #espressif/mdns: ^1.11.2
+  

@@ -1,0 +1,90 @@
+menu "ESP32 OpenAI Chat Example"
+
+    config OPENAI_CHAT_API_KEY
+        string "OpenAI API key"
+        default ""
+
+    config OPENAI_CHAT_MODEL
+        string "OpenAI chat model"
+        default "gpt-4o-mini"
+
+    config OPENAI_CHAT_SYSTEM_PROMPT
+        string "System prompt"
+        default "You are a concise assistant running from an ESP32."
+
+    config OPENAI_CHAT_USER_PROMPT
+        string "User prompt"
+        default "Say hello from ESP32 in one short sentence."
+
+    config OPENAI_CHAT_MAX_TOKENS
+        int "Maximum response tokens"
+        default 128
+        range 1 2048
+
+endmenu
+
+menu "App Provisioning"
+
+    choice APP_NETWORK_MODE
+        prompt "Provisioning mode"
+        default APP_NETWORK_MODE_WEB_HTTP
+        help
+            Select how the device receives Wi-Fi credentials when no saved
+            credentials exist in NVS.
+
+        config APP_NETWORK_MODE_WEB_HTTP
+            bool "Web HTTP SoftAP"
+            help
+                Start a SoftAP and serve the built-in setup form at
+                http://192.168.4.1/. This is the default mode.
+
+        config APP_NETWORK_MODE_PROV_SOFTAP
+            bool "ESP Network Provisioning SoftAP"
+            select ESP_PROTOCOMM_SUPPORT_SECURITY_VERSION_1
+            help
+                Use the official espressif/network_provisioning component over
+                SoftAP. Configure it with the ESP SoftAP provisioning app or
+                esp_prov.py.
+
+        config APP_NETWORK_MODE_PROV_BLE
+            bool "ESP Network Provisioning BLE"
+            depends on SOC_BT_SUPPORTED
+            select BT_ENABLED
+            select ESP_PROTOCOMM_SUPPORT_SECURITY_VERSION_1
+            help
+                Use the official espressif/network_provisioning component over
+                Bluetooth LE. Configure it with the ESP BLE provisioning app or
+                esp_prov.py.
+
+    endchoice
+
+    config APP_PROV_SERVICE_PREFIX
+        string "Provisioning service name prefix"
+        default "PROV_"
+
+    config APP_PROV_SERVICE_KEY
+        string "Provisioning SoftAP password"
+        default ""
+        help
+            Empty means the provisioning SoftAP is open. Set 8-64 characters
+            to use WPA2. This is used by Web HTTP SoftAP and official SoftAP
+            provisioning modes.
+
+    config APP_PROV_POP
+        string "Proof of possession"
+        default "abcd1234"
+        help
+            PoP used by official network_provisioning SoftAP/BLE modes with
+            protocomm security version 1. The Web HTTP form mode does not use
+            this value.
+
+    config APP_PROV_RESET_ON_BOOT
+        bool "Reset provisioned Wi-Fi credentials on every boot"
+        default n
+
+    config APP_PROV_CONNECTION_ATTEMPTS
+        int "Maximum Wi-Fi connection attempts after form submit"
+        default 5
+        range 1 20
+
+endmenu

@@ -1,0 +1,4 @@
+description: Board Manager board pack for Waveshare ESP32-S3-ePaper-3.97.
+version: 1.0.0
+dependencies:
+  idf: ">=6.0"

@@ -1,0 +1,55 @@
+peripherals:
+  - name: spi_epaper
+    type: spi
+    role: master
+    config:
+      spi_bus_config:
+        spi_port: SPI3_HOST
+        mosi_io_num: 12
+        miso_io_num: -1
+        sclk_io_num: 11
+        quadwp_io_num: -1
+        quadhd_io_num: -1
+        max_transfer_sz: 4092
+        flags: 0
+        intr_flags: 0
+
+  - name: gpio_epaper_busy
+    type: gpio
+    config:
+      pin: 3
+      mode: GPIO_MODE_INPUT
+      pull_up: false
+      pull_down: false
+      intr_type: GPIO_INTR_DISABLE
+      default_level: 0
+
+  - name: gpio_epaper_rst
+    type: gpio
+    config:
+      pin: 46
+      mode: GPIO_MODE_OUTPUT
+      pull_up: false
+      pull_down: false
+      intr_type: GPIO_INTR_DISABLE
+      default_level: 1
+
+  - name: gpio_epaper_dc
+    type: gpio
+    config:
+      pin: 9
+      mode: GPIO_MODE_OUTPUT
+      pull_up: false
+      pull_down: false
+      intr_type: GPIO_INTR_DISABLE
+      default_level: 0
+
+  - name: gpio_epaper_cs
+    type: gpio
+    config:
+      pin: 10
+      mode: GPIO_MODE_OUTPUT
+      pull_up: false
+      pull_down: false
+      intr_type: GPIO_INTR_DISABLE
+      default_level: 1
