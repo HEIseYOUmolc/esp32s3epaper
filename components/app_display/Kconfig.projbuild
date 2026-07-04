@@ -1,0 +1,92 @@
+menu "App Display"
+
+config APP_DISPLAY_ENABLE_EPAPER
+    bool "Enable e-Paper display support"
+    default n
+    help
+        Enable Waveshare 3.97" e-Paper driver and GUI library.
+        Disable to save flash/ram if only LCD is used.
+
+config APP_DISPLAY_ENABLE_LCD
+    bool "Enable LCD (ST7789) + LVGL display support"
+    default y
+    help
+        Enable ST7789 LCD driver and LVGL UI framework.
+        Disable to save flash/ram if only e-Paper is used.
+
+config APP_REM_ENABLE
+    bool "Enable rem face display (240x240 animated face)"
+    default y
+    help
+        Enable kid avatar with p1 animation and idle/done static images.
+        Requires LV_USE_IMAGE and LV_USE_ANIMIMG enabled.
+
+    menu "Font Options"
+        help
+            Font selection and embedded font options.
+            Select which font sizes to embed in firmware. Embedding increases
+            firmware size but gives the fastest access. Use TF/SD card option
+            to save flash space and load fonts at runtime.
+
+        config FONT12_EMBEDDED
+            bool "Embed Font12 in firmware"
+            default n
+
+        config FONT16_EMBEDDED
+            bool "Embed Font16 in firmware"
+            default n
+
+        config FONT18_EMBEDDED
+            bool "Embed Font18 in firmware"
+            default y
+
+        config FONT24_EMBEDDED
+            bool "Embed Font24 in firmware"
+            default n
+
+        config FONT28_EMBEDDED
+            bool "Embed Font28 in firmware"
+            default n
+
+        config FONT36_EMBEDDED
+            bool "Embed Font36 in firmware"
+            default n
+
+        config FONT48_EMBEDDED
+            bool "Embed Font48 in firmware"
+            default n
+
+        config Auxiliary_Font_EMBEDDED
+            bool "Embed Auxiliary Font in firmware"
+            default n
+
+        config FONT_ENABLE_TFCARD
+            bool "Enable TF card font support"
+            default y
+
+        config FONT_ENABLE_SDCARD
+            bool "Enable SD card font support (alias)"
+            default y
+
+        config FONT_DEBUG_ENABLED
+            bool "Enable font debugging logs"
+            default n
+    endmenu
+
+    menu "Image Resources"
+        help
+            Configure where UI images / pre-rendered bitmaps are loaded from.
+
+        choice
+            prompt "Image resource source"
+            default IMG_SOURCE_EMBEDDED
+
+            config IMG_SOURCE_EMBEDDED
+                bool "Embedded images (compiled-in bitmaps)"
+
+            config IMG_SOURCE_TFCARD
+                bool "TF/SD card images"
+        endchoice
+    endmenu
+
+endmenu

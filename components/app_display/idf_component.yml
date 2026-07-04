@@ -1,0 +1,6 @@
+description: Display driver for e-paper and LCD (ST7789), with LVGL test page
+version: 1.0.0
+dependencies:
+  idf: ">=6.0"
+  lvgl/lvgl: "^9.5.0"
+  espressif/esp_lvgl_port: "^2.8.0~1"

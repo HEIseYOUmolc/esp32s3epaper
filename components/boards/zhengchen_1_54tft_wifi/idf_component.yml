@@ -1,0 +1,4 @@
+description: Board Manager board pack for Zhengchen 1.54 TFT WiFi.
+version: 1.0.0
+dependencies:
+  idf: ">=6.0"

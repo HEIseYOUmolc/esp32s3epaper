@@ -1,7 +1,10 @@
 dependencies:
-  espressif/esp_board_manager: ^0.6.0 #读板文件
+  espressif/esp_board_manager:
+    version: "*"
+    require: public
   espressif/network_provisioning: ^1.2.4 #网络连接
   espressif/qrcode: ^0.2.0 #构建串口二维码
-  #espressif/openai: ^1.1.0
-  #espressif/mdns: ^1.11.2
+  espressif/esp_xiaozhi: ^0.1.1 #小智代码
+  78/esp-opus: ^1.0.5 #OPUS 音频编解码
+
   

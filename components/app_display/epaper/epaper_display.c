@@ -26,12 +26,6 @@ static esp_err_t board_manager_prepare(void)
         return ESP_OK;
     }
 
-    esp_err_t ret = esp_board_manager_init();
-    if (ret != ESP_OK && ret != ESP_BOARD_ERR_MANAGER_ALREADY_INIT) {
-        ESP_LOGE(TAG, "Board Manager init failed: %s", esp_err_to_name(ret));
-        return ret;
-    }
-
     s_board_ready = true;
     return ESP_OK;
 }

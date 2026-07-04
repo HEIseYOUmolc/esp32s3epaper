@@ -7,8 +7,10 @@
 - Waveshare ESP32-S3-ePaper-3.97 板级配置
 - e-Paper 官方驱动接入
 - e-Paper 图片循环显示测试
+- ST7789 LCD 驱动（Board Manager + esp_lcd）
+- LVGL 9.5 集成（esp_lvgl_port）
 
-当前默认流程是：初始化 Board Manager，连接网络，然后在 e-Paper 上循环显示 `ImageData.c` 中的官方测试图像。
+当前默认流程是：初始化 Board Manager，连接网络，然后通过 LVGL 在 ST7789 LCD 上显示 UI 测试页面。
 
 ## 当前状态
 
@@ -19,7 +21,7 @@
 - PSRAM：Octal PSRAM，适配 N16R8 模组
 - 默认联网方式：自定义 Web HTTP SoftAP 配网
 - 可选联网方式：官方 `network_provisioning` SoftAP / BLE
-- 当前显示测试：`epaper_test_cycle_images(1, 3000)`
+- 当前显示测试：`lvgl_test_page_show()`（LVGL UI on ST7789 LCD）
 - Board Manager 组件：`espressif/esp_board_manager` v0.6.0
 - e-Paper 驱动来源：官方 e-Paper 组件代码，已改为通过 Board Manager 获取 SPI/GPIO 资源
 
@@ -28,7 +30,7 @@
 ```c
 ESP_ERROR_CHECK(esp_board_manager_init());
 ESP_ERROR_CHECK(app_network_start_and_wait());
-ESP_ERROR_CHECK(epaper_test_cycle_images(1, 3000));
+lvgl_test_page_show();
 ```
 
 ## 组件依赖
@@ -78,10 +80,16 @@ esp32_openai_chat/
 
     app_display/
       CMakeLists.txt
+      idf_component.yml
       include/epaper_display.h
       include/epaper_test.h
+      include/lcd_port.h
       epaper_display.c
       epaper_test.c
+      lcd_port.c
+      lv_conf.h
+      lvgl/lvgl_test_page.h
+      lvgl/lvgl_test_page.c
 
     epaper_lib/
       Fonts/
@@ -107,7 +115,7 @@ esp32_openai_chat/
 `main` 现在只负责应用流程，网络和显示已经拆成组件：
 
 - `components/app_network`：联网、Web 配网、官方 SoftAP/BLE 配网
-- `components/app_display`：e-Paper 显示测试封装
+- `components/app_display`：e-Paper 显示测试封装 + ST7789 LCD 驱动 + LVGL UI
 - `components/epaper_port`：官方 e-Paper 驱动适配层
 - `components/epaper_lib`：官方绘图、字体、图像辅助代码
 - `components/waveshare_esp32s3_epaper_3_97`：Board Manager 板级配置
@@ -150,12 +158,16 @@ idf_component_register(
 ```cmake
 idf_component_register(
     SRCS ${srcs}
-    INCLUDE_DIRS "include"
-    PRIV_REQUIRES
+    INCLUDE_DIRS "include" "lvgl"
+    PRIV_REQUIRES 
         esp_board_manager
         epaper_port
         epaper_lib
         heap
+        esp_lcd
+        driver
+        lvgl
+        esp_lvgl_port
 )
 ```
 
@@ -203,6 +215,29 @@ idf.py bmgr -b waveshare_esp32s3_epaper_3_97
 ```text
 components/gen_bmgr_codes/
 ```
+
+## ST7789 LCD + LVGL
+
+`app_display` 组件包含 ST7789 LCD 驱动和 LVGL 9.5 集成：
+
+| 文件 | 职责 |
+|---|---|
+| `lcd_port.c` / `lcd_port.h` | LCD 初始化/反初始化（BMGR SPI + ST7789 + 背光 GPIO20） |
+| `lcd_port.h` 定义 `LCD_WIDTH` / `LCD_HEIGHT` (240×240) |
+| `lvgl/lvgl_test_page.c` / `h` | LVGL 测试 UI（Flex 布局 + 动态 arc + 按钮动画） |
+| `lv_conf.h` | LVGL 配置（16bit color, Montserrat 16, 典型 widget 启用） |
+
+依赖通过 `app_display/idf_component.yml` 声明：
+
+```yaml
+dependencies:
+  lvgl/lvgl: "^9.5.0"
+  espressif/esp_lvgl_port: "^2.8.0~1"
+```
+
+`LV_CONF_PATH` 在根 `CMakeLists.txt` 中通过 `add_compile_definition` 全局设置，使 `lvgl__lvgl` managed component 能找到 `lv_conf.h`。
+
+当前默认入口：`main/main.c` → `lvgl_test_page_show()`。
 
 ## e-Paper 显示
 
@@ -304,7 +339,7 @@ abcd1234
 
 使用 `espressif/network_provisioning` 的 BLE 配网模式。
 
-需要启用 Bluedroid BLE 和 BLE 4.2 相关选项。`network_provisioning` 依赖 `protocomm` 的 legacy BLE advertising API，例如：
+需要启用 Bluedroid BLE 和 BLE 4.2（关闭BLE5.0） 相关选项。`network_provisioning` 依赖 `protocomm` 的 legacy BLE advertising API，例如：
 
 ```c
 esp_ble_gap_config_adv_data()
@@ -372,6 +407,18 @@ sdkconfig.*.old
 如果希望团队内换行符统一，可以增加 `.gitattributes`，让 C/CMake/YAML/Markdown 保持 LF。
 
 ## 最近更新
+
+### 2026-07-04
+
+- 集成 LVGL 9.5 + `esp_lvgl_port`，LVGL 代码位于 `app_display/lvgl/` 子目录
+- 创建 `lvgl/lvgl_test_page.c/h`：Flex 布局、动画 arc、颜色循环按钮
+- 创建 `app_display/lv_conf.h`：LVGL 9 配置，显式禁用所有未用 widget
+- 创建 `app_display/idf_component.yml`：声明 `lvgl/lvgl` 和 `espressif/esp_lvgl_port` 依赖
+- 创建 `lcd_port.c/h`：ST7789 驱动（BMGR SPI + esp_lcd），替代旧的 `lcd_test.c/h`
+- 删除 8×16 bitmap 软件字体渲染（`lcd_test_show_text` / `draw_char` / `draw_string`），改为 LVGL 字体引擎
+- 根 `CMakeLists.txt` 添加 `LV_CONF_PATH` 全局编译定义
+- `sdkconfig.defaults` 添加 `CONFIG_LV_BUILD_EXAMPLES=n`、`CONFIG_LV_BUILD_DEMOS=n`，清理遗留 `CONFIG_ENABLE_*` 和 `AUTO_CONFIG_DEVICE_AND_PERIPHERAL`
+- 移除 `lcd_display.c/h`（不必要的 HAL 包装层）
 
 ### 2026-07-01
 

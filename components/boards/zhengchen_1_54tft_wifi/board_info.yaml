@@ -1,0 +1,5 @@
+board: zhengchen_1_54tft_wifi
+chip: esp32s3
+version: 1.0.0
+description: "Zhengchen 1.54 TFT WiFi, ESP32-S3, ST7789 240x240 LCD, I2S audio, battery management"
+manufacturer: "Zhengchen"
